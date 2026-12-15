@@ -4,7 +4,7 @@ from app.auth.dependencies import get_current_user, require_admin
 from app.core.exceptions import StockBridgeHTTPException, not_found
 from app.db.mongo_repositories import RepositoryDuplicateError
 from app.models import ShopStatus
-from app.repositories import resolve, utc_now
+from app.repositories import utc_now
 from app.schemas.shop import ShopCreate, ShopPublic, ShopUpdate
 
 router = APIRouter(prefix="/shops", tags=["shops"])
@@ -18,15 +18,14 @@ async def create_shop(
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     repositories = request.app.state.repositories
-    if await resolve(repositories.shops.find_by_owner(current_user["id"])):
+    if await repositories.shops.find_by_owner(current_user["id"]):
         raise StockBridgeHTTPException(
             status.HTTP_409_CONFLICT,
             "This account already has a shop profile",
         )
     now = utc_now()
     try:
-        return await resolve(
-            repositories.shops.create(
+        return await repositories.shops.create(
                 {
                     "owner_user_id": current_user["id"],
                     "shop_name": payload.shop_name.strip(),
@@ -38,7 +37,6 @@ async def create_shop(
                     "created_at": now,
                     "updated_at": now,
                 }
-            )
         )
     except RepositoryDuplicateError as exc:
         raise StockBridgeHTTPException(
@@ -52,9 +50,7 @@ async def get_my_shop(
     request: Request,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    shop = await resolve(
-        request.app.state.repositories.shops.find_by_owner(current_user["id"])
-    )
+    shop = await request.app.state.repositories.shops.find_by_owner(current_user["id"])
     if shop is None:
         raise not_found("Shop")
     return shop
@@ -67,11 +63,11 @@ async def update_my_shop(
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     repositories = request.app.state.repositories
-    shop = await resolve(repositories.shops.find_by_owner(current_user["id"]))
+    shop = await repositories.shops.find_by_owner(current_user["id"])
     if shop is None:
         raise not_found("Shop")
     changes = {key: value for key, value in payload.model_dump().items() if value is not None}
-    updated = await resolve(repositories.shops.update(shop["id"], changes))
+    updated = await repositories.shops.update(shop["id"], changes)
     if updated is None:
         raise not_found("Shop")
     return updated
@@ -82,7 +78,7 @@ async def list_shops_admin(
     request: Request,
     _admin: dict = Depends(require_admin),
 ) -> list[dict]:
-    return await resolve(request.app.state.repositories.shops.list())
+    return await request.app.state.repositories.shops.list()
 
 
 @router.patch("/admin/{shop_id}/approve", response_model=ShopPublic)
@@ -117,7 +113,7 @@ async def list_shops_admin_alias(
     request: Request,
     _admin: dict = Depends(require_admin),
 ) -> list[dict]:
-    return await resolve(request.app.state.repositories.shops.list())
+    return await request.app.state.repositories.shops.list()
 
 
 @admin_router.patch("/{shop_id}/{action}", response_model=ShopPublic)
@@ -143,12 +139,19 @@ async def set_shop_status_alias(
 
 
 async def _set_shop_status(request: Request, shop_id: str, status: ShopStatus) -> dict:
-    shop = await resolve(
-        request.app.state.repositories.shops.update(
+    shop = await request.app.state.repositories.shops.update(
             shop_id,
             {"verification_status": status.value},
-        )
     )
     if shop is None:
         raise not_found("Shop")
+    await request.app.state.repositories.audit_logs.create(
+            {
+                "action": f"shop_{status.value}",
+                "target_type": "shop",
+                "target_id": shop_id,
+                "details": {"verification_status": status.value},
+                "is_simulated": True,
+            }
+    )
     return shop

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from app.auth.dependencies import get_current_user
 from app.core.exceptions import forbidden, not_found
 from app.models import InventoryStatus, ShopStatus, UserRole
-from app.repositories import resolve, utc_now
+from app.repositories import utc_now
 from app.schemas.inventory import InventoryCreate, InventoryPublic, InventoryUpdate
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -12,9 +12,7 @@ router = APIRouter(prefix="/inventory", tags=["inventory"])
 async def _can_manage(request: Request, user: dict, listing: dict) -> bool:
     if user["role"] == UserRole.admin.value:
         return True
-    shop = await resolve(
-        request.app.state.repositories.shops.find_by_owner(user["id"])
-    )
+    shop = await request.app.state.repositories.shops.find_by_owner(user["id"])
     return shop is not None and listing["shop_id"] == shop["id"]
 
 
@@ -25,7 +23,7 @@ async def create_listing(
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     repositories = request.app.state.repositories
-    shop = await resolve(repositories.shops.find_by_owner(current_user["id"]))
+    shop = await repositories.shops.find_by_owner(current_user["id"])
     if shop is None:
         raise forbidden("An approved shop profile is required to create inventory listings")
     if shop["verification_status"] != ShopStatus.approved.value:
@@ -42,7 +40,7 @@ async def create_listing(
             "updated_at": now,
         }
     )
-    return await resolve(repositories.inventory.create(data))
+    return await repositories.inventory.create(data)
 
 
 @router.get("", response_model=list[InventoryPublic])
@@ -56,7 +54,7 @@ async def list_inventory(
     current_user: dict = Depends(get_current_user),
 ) -> list[dict]:
     repositories = request.app.state.repositories
-    own_shop = await resolve(repositories.shops.find_by_owner(current_user["id"]))
+    own_shop = await repositories.shops.find_by_owner(current_user["id"])
     own_shop_id = own_shop["id"] if own_shop else None
 
     def predicate(item: dict) -> bool:
@@ -77,7 +75,7 @@ async def list_inventory(
             return False
         return True
 
-    return await resolve(repositories.inventory.list(predicate))
+    return await repositories.inventory.list(predicate)
 
 
 @router.get("/{listing_id}", response_model=InventoryPublic)
@@ -86,15 +84,11 @@ async def get_listing(
     request: Request,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    listing = await resolve(
-        request.app.state.repositories.inventory.get(listing_id)
-    )
+    listing = await request.app.state.repositories.inventory.get(listing_id)
     if listing is None:
         raise not_found("Inventory listing")
     if current_user["role"] != UserRole.admin.value:
-        shop = await resolve(
-            request.app.state.repositories.shops.find_by_owner(current_user["id"])
-        )
+        shop = await request.app.state.repositories.shops.find_by_owner(current_user["id"])
         owns_listing = shop is not None and listing["shop_id"] == shop["id"]
         if listing["listing_status"] != InventoryStatus.active.value and not owns_listing:
             raise not_found("Inventory listing")
@@ -109,7 +103,7 @@ async def update_listing(
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     repositories = request.app.state.repositories
-    listing = await resolve(repositories.inventory.get(listing_id))
+    listing = await repositories.inventory.get(listing_id)
     if listing is None:
         raise not_found("Inventory listing")
     if not await _can_manage(request, current_user, listing):
@@ -118,7 +112,7 @@ async def update_listing(
     for key in ("condition", "listing_status"):
         if key in changes:
             changes[key] = changes[key].value
-    updated = await resolve(repositories.inventory.update(listing_id, changes))
+    updated = await repositories.inventory.update(listing_id, changes)
     if updated is None:
         raise not_found("Inventory listing")
     return updated
@@ -131,9 +125,9 @@ async def delete_listing(
     current_user: dict = Depends(get_current_user),
 ) -> None:
     repositories = request.app.state.repositories
-    listing = await resolve(repositories.inventory.get(listing_id))
+    listing = await repositories.inventory.get(listing_id)
     if listing is None:
         raise not_found("Inventory listing")
     if not await _can_manage(request, current_user, listing):
         raise forbidden("You can only manage listings belonging to your approved shop")
-    await resolve(repositories.inventory.delete(listing_id))
+    await repositories.inventory.delete(listing_id)

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.admin.router import router as admin_router_alias
 from app.auth.router import router as auth_router
 from app.core.config import Settings, get_settings
 from app.db.mongo_repositories import MongoRepositories
@@ -11,8 +12,10 @@ from app.db.mongodb import MongoDatabaseManager
 from app.inventory.router import router as inventory_router
 from app.repositories import InMemoryRepositories
 from app.schemas.health import HealthResponse
+from app.serving.router import matches_router, metrics_router, predictions_router
 from app.shops.router import admin_router
 from app.shops.router import router as shops_router
+from app.workflows.router import deliveries_router, offers_router, payments_router
 
 
 def create_app(
@@ -31,18 +34,21 @@ def create_app(
     async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         fastapi_app.state.settings = app_settings
         fastapi_app.state.db_manager = database
+        fastapi_app.state.model_artifact_dir = "artifacts/sell_through"
+        fastapi_app.state.model_artifact = None
+        model_path = fastapi_app.state.model_artifact_dir + "/sell_through_v1.joblib"
+        if __import__("pathlib").Path(model_path).exists():
+            import joblib
+
+            fastapi_app.state.model_artifact = joblib.load(model_path)
         connection_status = await database.connect()
         if repositories is not None:
             fastapi_app.state.repositories = repositories
             fastapi_app.state.persistence_mode = "test_in_memory"
         elif app_settings.mongodb_uri and connection_status.status == "connected":
-            try:
-                fastapi_app.state.repositories = MongoRepositories(database)
-                fastapi_app.state.persistence_mode = "mongodb"
-                await database.ensure_indexes()
-            except RuntimeError:
-                fastapi_app.state.repositories = InMemoryRepositories()
-                fastapi_app.state.persistence_mode = "mongodb_stub_in_memory"
+            fastapi_app.state.repositories = MongoRepositories(database)
+            fastapi_app.state.persistence_mode = "mongodb"
+            await database.ensure_indexes()
         elif app_settings.mongodb_uri:
             fastapi_app.state.repositories = InMemoryRepositories()
             fastapi_app.state.persistence_mode = "in_memory_mongodb_unavailable"
@@ -72,6 +78,13 @@ def create_app(
     fastapi_app.include_router(shops_router)
     fastapi_app.include_router(admin_router)
     fastapi_app.include_router(inventory_router)
+    fastapi_app.include_router(offers_router)
+    fastapi_app.include_router(payments_router)
+    fastapi_app.include_router(deliveries_router)
+    fastapi_app.include_router(predictions_router)
+    fastapi_app.include_router(matches_router)
+    fastapi_app.include_router(metrics_router)
+    fastapi_app.include_router(admin_router_alias)
 
     @fastapi_app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health_check(request: Request) -> HealthResponse:

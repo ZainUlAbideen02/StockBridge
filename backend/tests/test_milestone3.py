@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
+from pymongo.errors import DuplicateKeyError
 
 from app.core.config import Settings
 from app.db.mongo_repositories import MongoRepositories
@@ -15,6 +18,7 @@ from app.pipeline.evaluate import evaluate_baseline, save_evaluation
 from app.pipeline.features import FEATURE_NAMES, build_feature_dataset
 from app.pipeline.gather import gather_transactions
 from app.pipeline.model import predict_sell_through, train_baseline_model
+from app.pipeline.run import run_pipeline
 from app.schemas.health import DependencyStatus
 
 FIXTURE = Path(__file__).parent / "fixtures" / "online_retail_fixture.csv"
@@ -100,6 +104,25 @@ class FakeCollection:
         self.documents: dict[str, dict[str, Any]] = {}
 
     async def insert_one(self, document: dict[str, Any]) -> Any:
+        for existing in self.documents.values():
+            if "email" in document and existing.get("email") == document["email"]:
+                raise DuplicateKeyError(
+                    "duplicate",
+                    details={"keyValue": {"email": document["email"]}},
+                )
+            if "username" in document and existing.get("username") == document["username"]:
+                raise DuplicateKeyError(
+                    "duplicate",
+                    details={"keyValue": {"username": document["username"]}},
+                )
+            if (
+                "owner_user_id" in document
+                and existing.get("owner_user_id") == document["owner_user_id"]
+            ):
+                raise DuplicateKeyError(
+                    "duplicate",
+                    details={"keyValue": {"owner_user_id": document["owner_user_id"]}},
+                )
         self.documents[document["id"]] = dict(document)
         return None
 
@@ -134,6 +157,12 @@ class FakeMongoManager(MongoDatabaseManager):
             "users": FakeCollection(),
             "shops": FakeCollection(),
             "inventory": FakeCollection(),
+            "offers": FakeCollection(),
+            "payments": FakeCollection(),
+            "deliveries": FakeCollection(),
+            "predictions": FakeCollection(),
+            "matches": FakeCollection(),
+            "audit_logs": FakeCollection(),
         }
 
     async def connect(self) -> DependencyStatus:
@@ -179,3 +208,200 @@ def test_application_selects_mongo_repositories_and_persists_registration() -> N
             data={"username": "persisted@example.com", "password": "StrongPass1"},
         )
         assert login.status_code == 200
+
+
+def test_pipeline_cli_fixture_runs(tmp_path: Path) -> None:
+    report = run_pipeline(
+        str(FIXTURE),
+        artifact_dir=str(tmp_path),
+    )
+    assert report["cleaning"]["before_rows"] == 8
+    assert report["evaluation"]["test_rows"] >= 1
+    assert (tmp_path / "sell_through_v1.joblib").exists()
+    assert (tmp_path / "evaluation_v1.json").exists()
+
+
+def test_pipeline_missing_source_fails_clearly(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="Transaction source not found"):
+        run_pipeline(str(tmp_path / "missing.xlsx"), artifact_dir=str(tmp_path))
+
+
+def test_prediction_missing_artifact_and_offer_workflow() -> None:
+    settings = Settings(
+        mongodb_uri=None,
+        app_env="test",
+        jwt_secret="test-only-completion-secret-32bytes",
+    )
+    app = create_app(settings=settings)
+    with TestClient(app) as client:
+        registration = client.post(
+            "/auth/register",
+            json={
+                "username": "workflowowner",
+                "email": "workflow@example.com",
+                "password": "StrongPass1",
+            },
+        )
+        assert registration.status_code == 201
+        login = client.post(
+            "/auth/token",
+            data={"username": "workflowowner", "password": "StrongPass1"},
+        )
+        token = login.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        prediction = client.post(
+            "/predictions/sell-through",
+            headers=headers,
+            json={
+                "recency_days": 10,
+                "purchase_frequency": 5,
+                "average_quantity": 10,
+                "average_price": 25,
+                "category_demand_velocity": 2,
+                "product_popularity": 5,
+            },
+        )
+        assert prediction.status_code in {503, 200}
+
+        invalid = client.post(
+            "/predictions/sell-through",
+            headers=headers,
+            json={
+                "recency_days": -1,
+                "purchase_frequency": 5,
+                "average_quantity": 10,
+                "average_price": 25,
+                "category_demand_velocity": 2,
+                "product_popularity": 5,
+            },
+        )
+        assert invalid.status_code == 422
+
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json()["persistence_mode"] == "in_memory"
+
+        pending_offer = client.post(
+            "/offers",
+            headers=headers,
+            json={
+                "recipient_shop_id": "missing",
+                "listing_id": "missing",
+                "offer_type": "purchase",
+                "cash_amount": 10,
+                "is_simulated": True,
+            },
+        )
+        assert pending_offer.status_code in {403, 404}
+
+
+def test_mongo_repository_crud_and_duplicate_handling() -> None:
+    db_manager = FakeMongoManager()
+    repositories = MongoRepositories(db_manager)
+
+    async def exercise():
+        created = await repositories.users.create(
+            {
+                "id": "one",
+                "username": "mongoowner",
+                "email": "mongo@example.com",
+                "password_hash": "hashed",
+                "role": "user",
+            }
+        )
+        assert (await repositories.users.get(created["id"])) is not None
+        assert len(await repositories.users.list()) == 1
+        updated = await repositories.users.update(created["id"], {"role": "admin"})
+        assert updated["role"] == "admin"
+        from app.db.mongo_repositories import RepositoryDuplicateError
+
+        with pytest.raises(RepositoryDuplicateError, match="Duplicate email"):
+            await repositories.users.create(
+                {
+                    "id": "two",
+                    "username": "another",
+                    "email": "mongo@example.com",
+                    "password_hash": "hashed",
+                    "role": "user",
+                }
+            )
+        assert await repositories.users.delete(created["id"])
+        assert await repositories.users.get(created["id"]) is None
+
+    asyncio.run(exercise())
+
+
+def test_match_ranking_and_metrics_output() -> None:
+    settings = Settings(
+        mongodb_uri=None,
+        app_env="test",
+        jwt_secret="test-only-matching-secret-32bytes",
+    )
+    app = create_app(settings=settings)
+    with TestClient(app) as client:
+        registration = client.post(
+            "/auth/register",
+            json={
+                "username": "matchingowner",
+                "email": "matching@example.com",
+                "password": "StrongPass1",
+            },
+        )
+        user = registration.json()
+        login = client.post(
+            "/auth/token",
+            data={"username": "matchingowner", "password": "StrongPass1"},
+        )
+        token = login.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        async def seed():
+            shop = await app.state.repositories.shops.create(
+                {
+                    "owner_user_id": user["id"],
+                    "shop_name": "Test Grocery",
+                    "owner_contact": "test@example.com",
+                    "location": "Lahore",
+                    "business_category": "Grocery",
+                    "verification_status": "approved",
+                    "is_simulated": True,
+                }
+            )
+            listing = await app.state.repositories.inventory.create(
+                {
+                    "shop_id": shop["id"],
+                    "category": "Grocery",
+                    "product_name": "Rice",
+                    "description": "Fixture listing",
+                    "quantity": 10,
+                    "condition": "new",
+                    "unit_cost": 8,
+                    "asking_price": 10,
+                    "location": "Lahore",
+                    "inventory_age_days": 20,
+                    "target_sell_through_days": 30,
+                    "listing_status": "active",
+                    "is_simulated": True,
+                }
+            )
+            return listing
+
+        listing = asyncio.run(seed())
+
+        match = client.post(
+            "/matches/rank",
+            headers=headers,
+            json={
+                "listing_id": listing["id"],
+                "limit": 10,
+                "is_simulated": True,
+            },
+        )
+        assert match.status_code == 200
+        assert isinstance(match.json()["matches"], list)
+
+        metrics = client.get("/metrics", headers=headers)
+        assert metrics.status_code == 200
+        assert "inventory" in metrics.json()
+        assert "model" in metrics.json()

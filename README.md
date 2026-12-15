@@ -94,6 +94,8 @@ JWT_SECRET=<required for authentication>
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 CORS_ORIGINS=http://localhost:3000
+RETAIL_DATA_PATH=
+RETAIL_DATASET_VERSION=uci-online-retail-ii
 RETAIL_DATA_PATH=/absolute/local/path/to/online_retail_II.xlsx
 RETAIL_DATASET_VERSION=uci-online-retail-ii
 ```
@@ -124,7 +126,39 @@ The pipeline gathers a local source, cleans and de-duplicates valid transactions
 historical-only features, trains a baseline Logistic Regression classifier, and writes real
 computed evaluation metrics plus model artifacts under `artifacts/sell_through/` (gitignored).
 
+Additional protected API areas:
+
+- `POST /predictions/sell-through`
+- `POST /matches/rank`
+- `GET /metrics`
+- `POST /offers`, `GET /offers`, `PATCH /offers/{id}`, `PATCH /offers/{id}/dispute`
+- `GET /payments`, `PATCH /payments/{id}`
+- `GET /delivery`, `PATCH /delivery/{id}`
+- `GET /admin/offers`, `GET /admin/inventory`, `GET /admin/audit`
+
+Train on a local real or fixture source:
+
+```powershell
+cd backend
+python -m app.pipeline.run --source C:\path\to\online_retail_II.xlsx --artifact-dir artifacts\sell_through
+python -m app.pipeline.run --source tests\fixtures\online_retail_fixture.csv --artifact-dir artifacts\sell_through
+```
+
 ---
+
+## Demo Walkthrough
+
+1. Start MongoDB, set `MONGODB_URI` and `JWT_SECRET`, then start FastAPI.
+2. Start the Next.js frontend and open `/register`.
+3. Register a shop user, create a shop profile, and have an administrator approve it.
+4. Create active inventory listings from `/inventory`.
+5. Train the sell-through pipeline on a local UCI file, then request a prediction.
+6. Rank buyer shops and create purchase, swap, or mixed offers.
+7. Accept an offer to create simulated payment and delivery records.
+8. View status timelines and live backend metrics.
+
+All offer, payment, delivery, marketplace, and demonstration records are clearly simulated.
+They do not move money or trigger courier activity.
 
 ## Frontend Setup (`frontend/`)
 

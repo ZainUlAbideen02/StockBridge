@@ -1,3 +1,5 @@
+import asyncio
+
 import jwt
 import pytest
 from fastapi.testclient import TestClient
@@ -82,7 +84,7 @@ def test_register_login_me_and_token_role(
     assert me.status_code == 200
     assert me.json()["id"] == user["id"]
 
-    stored = repositories.users.get(user["id"])
+    stored = asyncio.run(repositories.users.get(user["id"]))
     assert stored is not None
     assert stored["password_hash"].startswith("$argon2")
 
@@ -127,7 +129,7 @@ def test_shop_approval_flow(
     assert shop["owner_user_id"] == owner["id"]
     assert shop["verification_status"] == "pending"
 
-    repositories.users.create(
+    asyncio.run(repositories.users.create(
         {
             "username": "admin",
             "email": "admin@example.com",
@@ -137,7 +139,7 @@ def test_shop_approval_flow(
             "created_at": shop["created_at"],
             "updated_at": shop["created_at"],
         }
-    )
+    ))
     admin_token = client.post(
         "/auth/token",
         data={"username": "admin", "password": "AdminPass1"},
@@ -205,7 +207,9 @@ def test_inventory_crud_validation_and_ownership(
             "business_category": "Grocery",
         },
     ).json()
-    repositories.shops.update(shop["id"], {"verification_status": "approved"})
+    asyncio.run(
+        repositories.shops.update(shop["id"], {"verification_status": "approved"})
+    )
 
     create = client.post(
         "/inventory",
@@ -283,7 +287,9 @@ def test_inventory_filter_query(
             "business_category": "Grocery",
         },
     ).json()
-    repositories.shops.update(shop["id"], {"verification_status": "approved"})
+    asyncio.run(
+        repositories.shops.update(shop["id"], {"verification_status": "approved"})
+    )
     client.post(
         "/inventory",
         headers=auth_headers(token),

@@ -50,6 +50,9 @@ No payment, courier, or ML prediction behavior is implemented. Payment, delivery
 - With a configured URI and a successful startup ping, the application constructs `MongoRepositories` for users, shops, and inventory.
 - With a configured URI but failed connectivity, `/health` reports degraded/unavailable and `persistence_mode` is `in_memory_mongodb_unavailable`.
 - MongoDB collections use unique indexes for user email and username, unique shop owner, shop status, inventory shop id, category, location, and listing status.
+- Both in-memory and Mongo implementations expose the same async `create`, `get`, `list`, `update`, `delete`, and specialized lookup boundaries.
+- Configured MongoDB does not silently fall back to memory after a successful connection.
+- Mongo-unavailable startup uses `in_memory_mongodb_unavailable` and `/health` exposes that mode explicitly.
 
 ## 4. Shop Approval Lifecycle
 
@@ -67,6 +70,10 @@ No payment, courier, or ML prediction behavior is implemented. Payment, delivery
 | Shops | `POST /shops`, `GET /shops/me`, `PUT /shops/me` |
 | Admin Shops | `GET /admin/shops`, `GET /shops/admin`, `PATCH /admin/shops/{id}/{approve,reject,suspend}`, `PATCH /shops/admin/{id}/{approve,reject,suspend}` |
 | Inventory | `POST /inventory`, `GET /inventory`, `GET /inventory/{id}`, `PUT /inventory/{id}`, `DELETE /inventory/{id}` |
+| Model serving | `POST /predictions/sell-through`, `POST /matches/rank`, `GET /metrics` |
+| Offers | `POST /offers`, `GET /offers`, `PATCH /offers/{id}`, `PATCH /offers/{id}/dispute` |
+| Simulated workflows | `GET /payments`, `PATCH /payments/{id}`, `GET /delivery`, `PATCH /delivery/{id}` |
+| Admin review | `GET /admin/offers`, `GET /admin/inventory`, `GET /admin/audit` |
 
 ## 6. Planned StockBridge Modules
 

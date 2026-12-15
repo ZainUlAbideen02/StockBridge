@@ -21,6 +21,9 @@ class ConnectedDatabaseStub(MongoDatabaseManager):
     async def close(self) -> None:
         return None
 
+    def get_collection(self, name: str):
+        return {}
+
 
 def test_health_without_mongodb_uri() -> None:
     """Server starts cleanly and reports degraded/not_configured when MONGODB_URI is empty."""

@@ -5,7 +5,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.auth.service import decode_access_token
 from app.core.exceptions import forbidden, unauthorized
 from app.models import UserRole
-from app.repositories import resolve
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -24,7 +23,7 @@ async def get_current_user(
         raise unauthorized() from None
 
     repositories = request.app.state.repositories
-    user = await resolve(repositories.users.get(payload["sub"]))
+    user = await repositories.users.get(payload["sub"])
     if user is None or not user.get("is_active", True):
         raise unauthorized()
     return user
