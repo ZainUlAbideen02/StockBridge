@@ -144,6 +144,28 @@ python -m app.pipeline.run --source C:\path\to\online_retail_II.xlsx --artifact-
 python -m app.pipeline.run --source tests\fixtures\online_retail_fixture.csv --artifact-dir artifacts\sell_through
 ```
 
+Official real-data browser download:
+
+1. Open https://archive.ics.uci.edu/dataset/502/online%2Bretail%2Bii
+2. Use the official 43.5 MB Download link. It downloads `online_retail_II.zip`.
+3. Extract `online_retail_II.xlsx` to `backend/data/raw/online_retail_II.xlsx`.
+4. The dataset is licensed CC BY 4.0 and is gitignored. Provenance and SHA-256 are tracked in
+   `backend/data/README.md`.
+
+Real-data command from `backend/`:
+
+```powershell
+python -m app.pipeline.run --source data\raw\online_retail_II.xlsx --artifact-dir artifacts\sell_through
+```
+
+Verified real-data run metrics:
+
+- Accuracy: `0.8621295279912184`
+- Precision: `0.8481187435277874`
+- Recall: `0.9289224952741021`
+- F1: `0.8866835077589318`
+- Confusion matrix: `[[1470, 440], [188, 2457]]`
+
 ---
 
 ## Demo Walkthrough

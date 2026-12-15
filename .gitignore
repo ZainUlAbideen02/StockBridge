@@ -15,6 +15,8 @@ __pycache__/
 dist/
 build/
 artifacts/
+backend/data/raw/
+!backend/data/raw/.gitkeep
 *.egg-info/
 
 # Node / Next.js

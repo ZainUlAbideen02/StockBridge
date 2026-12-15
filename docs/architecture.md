@@ -136,6 +136,11 @@ Public transaction data is used only for this offline pipeline. It is distinct f
 shop, inventory, offer, payment, and delivery records in the application. Buyer matching is not
 implemented in this milestone.
 
+The verified real-data run used the official UCI XLSX locally and produced real metrics:
+accuracy 0.8621295279912184, precision 0.8481187435277874, recall 0.9289224952741021,
+F1 0.8866835077589318, and confusion matrix `[[1470, 440], [188, 2457]]`. The SHA-256
+of the source XLSX is recorded in `backend/data/README.md`.
+
 ---
 
 ## 8. Expected Future API Areas

@@ -17,6 +17,8 @@ class PredictionResponse(BaseModel):
     probability: float
     model_version: str
     is_simulated: bool
+    source_metadata: dict | None = None
+    training_metadata: dict | None = None
 
 
 class MatchRequest(BaseModel):

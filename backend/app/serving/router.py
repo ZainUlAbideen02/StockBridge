@@ -25,9 +25,12 @@ metrics_router = APIRouter(prefix="/metrics", tags=["metrics"])
 
 def load_model_artifact(app: object) -> dict | None:
     cached = getattr(app.state, "model_artifact", None)
-    if cached is not None:
-        return cached
     artifact_dir = getattr(app.state, "model_artifact_dir", Path("artifacts/sell_through"))
+    evaluation_path = Path(artifact_dir) / "evaluation_v1.json"
+    if cached is not None:
+        if "evaluation" not in cached and evaluation_path.exists():
+            cached["evaluation"] = json.loads(evaluation_path.read_text(encoding="utf-8"))
+        return cached
     model_path = Path(artifact_dir) / "sell_through_v1.joblib"
     evaluation_path = Path(artifact_dir) / "evaluation_v1.json"
     if not model_path.exists():
@@ -80,6 +83,12 @@ async def predict(
         probability=probability,
         model_version="v1",
         is_simulated=payload.is_simulated,
+        source_metadata=artifact.get("source_metadata"),
+        training_metadata={
+            "train_snapshot_cutoff": artifact.get("train_snapshot_cutoff"),
+            "test_snapshot_dates": artifact.get("test_snapshot_dates"),
+            "feature_names": artifact.get("feature_names"),
+        },
     )
 
 

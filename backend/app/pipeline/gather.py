@@ -29,7 +29,11 @@ def gather_transactions(
     if suffix == ".csv":
         frame = pd.read_csv(source)
     elif suffix in {".xls", ".xlsx"}:
-        frame = pd.read_excel(source)
+        sheets = pd.read_excel(source, sheet_name=None)
+        frame = pd.concat(
+            [sheet.copy() for sheet in sheets.values()],
+            ignore_index=True,
+        )
     else:
         raise ValueError("Transaction source must be a CSV or Excel file")
 

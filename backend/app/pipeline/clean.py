@@ -34,7 +34,7 @@ def clean_transactions(frame: pd.DataFrame) -> tuple[pd.DataFrame, CleaningRepor
     cleaned["category"] = cleaned["category"].replace("", "Uncategorized")
 
     invoice = cleaned["transaction_id"].astype("string").str.strip()
-    cancelled = invoice.str.startswith("C", na=False)
+    cancelled = invoice.str.upper().str.startswith("C", na=False)
     invalid_quantity = cleaned["quantity"].isna() | cleaned["quantity"].le(0)
     invalid_price = cleaned["price"].isna() | cleaned["price"].le(0)
     missing_product = cleaned["product_id"].isna() | cleaned["product_id"].eq("")
