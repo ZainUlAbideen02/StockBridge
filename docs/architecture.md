@@ -43,6 +43,14 @@ StockBridge v1 is a semester project prototype:
 
 No payment, courier, or ML prediction behavior is implemented. Payment, delivery, inventory, public transaction, and shop data may be simulated.
 
+## 3.1 Repository Selection Strategy
+
+- Explicit `repositories` passed to `create_app()` are test overrides.
+- Without `MONGODB_URI`, the application uses `InMemoryRepositories` in an explicit local/test mode.
+- With a configured URI and a successful startup ping, the application constructs `MongoRepositories` for users, shops, and inventory.
+- With a configured URI but failed connectivity, `/health` reports degraded/unavailable and `persistence_mode` is `in_memory_mongodb_unavailable`.
+- MongoDB collections use unique indexes for user email and username, unique shop owner, shop status, inventory shop id, category, location, and listing status.
+
 ## 4. Shop Approval Lifecycle
 
 1. A registered user creates a shop profile.
@@ -71,15 +79,55 @@ No payment, courier, or ML prediction behavior is implemented. Payment, delivery
 
 ---
 
-## 7. Planned 5-Stage ML Pipeline
+## 7. First Sell-Through ML Pipeline
 
-AI sell-through prediction (within a selected time window) and AI buyer-shop matching are **not yet implemented** in Milestone 1. They will be built in five separate stages:
+The public UCI Online Retail II dataset is the transaction-data source:
+https://archive.ics.uci.edu/dataset/502/online+retail+ii
 
-1. **Data Gathering**: Ingest public retail transaction datasets alongside labeled simulated marketplace records.
-2. **Data Cleaning**: Normalize categories, handle missing values, remove invalid quantities/prices, and standardize timestamps.
-3. **Feature Engineering**: Derive sell-through window features, price-to-cost ratios, category demand velocity, and shop-level affinity signals.
-4. **Model Training**: Train and serialize sell-through classification/regression and buyer-shop matching models.
-5. **Evaluation**: Validate model behavior on held-out splits before exposing predictions through the FastAPI service.
+The dataset is downloaded or copied locally and is never committed to the repository.
+Set `RETAIL_DATA_PATH` to a CSV or Excel file, or pass the path to `gather_transactions()`.
+The pipeline records the source path and `RETAIL_DATASET_VERSION` in metadata.
+
+The five modules are `gather.py`, `clean.py`, `features.py`, `model.py`, and `evaluate.py`.
+
+Cleaning rules:
+
+- Normalize timestamps, product identifiers, quantities, prices, and categories.
+- Flag and remove invoices starting with `C` as cancellations.
+- Remove non-positive or non-numeric quantities and prices.
+- Remove missing product identifiers and timestamps.
+- Remove exact duplicate transaction rows.
+- Fill missing categories with `Uncategorized`.
+- Report before/after counts, removed categories, and remaining null counts.
+
+Target definition:
+
+- Choose a historical feature cutoff.
+- A product has target `1` if it appears in at least one valid transaction during the selected
+  30-day window after the cutoff; otherwise target `0`.
+- Future-window transactions are never used in historical feature calculations.
+
+Stable feature columns:
+
+1. `recency_days`
+2. `purchase_frequency`
+3. `average_quantity`
+4. `average_price`
+5. `category_demand_velocity`
+6. `product_popularity`
+
+Transformers are fit only on training rows. The baseline Logistic Regression model uses a
+chronological 80/20 train/test split, and inference rejects feature lists whose names or order
+differ from `FEATURE_NAMES`.
+
+Artifacts are written under `artifacts/sell_through/` and are gitignored:
+
+- `sell_through_v1.joblib`: baseline pipeline and stable feature names
+- `evaluation_v1.json`: real accuracy, precision, recall, F1, confusion matrix, and test-row count
+
+Public transaction data is used only for this offline pipeline. It is distinct from simulated
+shop, inventory, offer, payment, and delivery records in the application. Buyer matching is not
+implemented in this milestone.
 
 ---
 

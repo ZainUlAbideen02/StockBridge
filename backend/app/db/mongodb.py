@@ -106,3 +106,6 @@ class MongoDatabaseManager:
         await database["inventory"].create_index(
             [("category", 1), ("location", 1), ("listing_status", 1)],
         )
+        await database["inventory"].create_index("category")
+        await database["inventory"].create_index("location")
+        await database["inventory"].create_index("listing_status")

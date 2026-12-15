@@ -4,8 +4,9 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.auth.dependencies import get_current_user
 from app.auth.service import create_access_token, hash_password, verify_password
 from app.core.exceptions import StockBridgeHTTPException, unauthorized
+from app.db.mongo_repositories import RepositoryDuplicateError
 from app.models import UserRole
-from app.repositories import utc_now
+from app.repositories import resolve, utc_now
 from app.schemas.auth import Token, UserPublic, UserRegister
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -14,29 +15,37 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 async def register(payload: UserRegister, request: Request) -> dict:
     repositories = request.app.state.repositories
-    if repositories.users.find_by_email(payload.email):
+    if await resolve(repositories.users.find_by_email(payload.email)):
         raise StockBridgeHTTPException(
             status.HTTP_409_CONFLICT,
             "An account with that email already exists",
         )
-    if repositories.users.find_by_username(payload.username):
+    if await resolve(repositories.users.find_by_username(payload.username)):
         raise StockBridgeHTTPException(
             status.HTTP_409_CONFLICT,
             "An account with that username already exists",
         )
 
     now = utc_now()
-    user = repositories.users.create(
-        {
-            "username": payload.username,
-            "email": payload.email,
-            "password_hash": hash_password(payload.password),
-            "role": UserRole.user.value,
-            "is_active": True,
-            "created_at": now,
-            "updated_at": now,
-        }
-    )
+    try:
+        user = await resolve(
+            repositories.users.create(
+                {
+                    "username": payload.username,
+                    "email": payload.email,
+                    "password_hash": hash_password(payload.password),
+                    "role": UserRole.user.value,
+                    "is_active": True,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+        )
+    except RepositoryDuplicateError as exc:
+        raise StockBridgeHTTPException(
+            status.HTTP_409_CONFLICT,
+            f"An account with that {exc.field} already exists",
+        ) from None
     return user
 
 
@@ -47,9 +56,9 @@ async def login(
 ) -> Token:
     repositories = request.app.state.repositories
     identifier = form_data.username.strip().lower()
-    user = repositories.users.find_by_email(identifier)
+    user = await resolve(repositories.users.find_by_email(identifier))
     if user is None:
-        user = repositories.users.find_by_username(identifier)
+        user = await resolve(repositories.users.find_by_username(identifier))
 
     if user is None or not verify_password(form_data.password, user["password_hash"]):
         raise unauthorized("Invalid username or password")

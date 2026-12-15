@@ -1,0 +1,9 @@
+InvoiceNo,StockCode,Description,Quantity,InvoiceDate,UnitPrice,Category,Country
+1001,A100,Tea Bags,10,2026-01-01 10:00:00,5.00,Grocery,UK
+1001,A100,Tea Bags,10,2026-01-01 10:00:00,5.00,Grocery,UK
+1002,B200,Rice,4,2026-01-05 10:00:00,8.00,Grocery,UK
+1003,A100,Tea Bags,-2,2026-01-06 10:00:00,5.00,Grocery,UK
+C1004,C300,Cancelled Item,2,2026-01-07 10:00:00,3.00,Grocery,UK
+1005,B200,Rice,6,2026-02-01 10:00:00,8.00,Grocery,UK
+1006,A100,Tea Bags,5,2026-02-10 10:00:00,5.00,Grocery,UK
+1007,D400,No Future Sale,3,2026-01-10 10:00:00,4.00,Grocery,UK

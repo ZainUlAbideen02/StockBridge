@@ -46,7 +46,10 @@
    Copy-Item .env.example .env
    ```
 
-   Leave `MONGODB_URI=` empty to run without MongoDB, or set it to your local/Atlas connection string.
+   Leave `MONGODB_URI=` empty to use explicit in-memory repositories for local/testing.
+   Set it to a local or Atlas connection string for durable MongoDB persistence. If
+   that connection fails, `/health` reports degraded/unavailable and the application
+   runs in an explicitly labeled in-memory fallback mode rather than claiming durable storage.
    Set `JWT_SECRET` to a strong environment-only secret. `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`
    defaults to 30 minutes.
 
@@ -91,9 +94,35 @@ JWT_SECRET=<required for authentication>
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 CORS_ORIGINS=http://localhost:3000
+RETAIL_DATA_PATH=/absolute/local/path/to/online_retail_II.xlsx
+RETAIL_DATASET_VERSION=uci-online-retail-ii
 ```
 
 Shop, inventory, public marketplace, payment, and delivery records may be simulated. Milestone 2 does not add real payment processing or courier integrations.
+
+---
+
+## First Sell-Through Pipeline
+
+The pipeline in `backend/app/pipeline/` uses a local public UCI Online Retail II CSV or Excel file.
+Download the dataset separately from the UCI Machine Learning Repository:
+https://archive.ics.uci.edu/dataset/502/online+retail+ii
+Set `RETAIL_DATA_PATH` or pass the local path to `gather_transactions()`. The repository does
+not download or commit the large dataset.
+
+Install and run the pipeline dependencies:
+
+```powershell
+cd backend
+py -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pytest -q
+```
+
+The pipeline gathers a local source, cleans and de-duplicates valid transactions, computes
+historical-only features, trains a baseline Logistic Regression classifier, and writes real
+computed evaluation metrics plus model artifacts under `artifacts/sell_through/` (gitignored).
 
 ---
 

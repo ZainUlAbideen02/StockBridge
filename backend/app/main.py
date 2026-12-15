@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.router import router as auth_router
 from app.core.config import Settings, get_settings
+from app.db.mongo_repositories import MongoRepositories
 from app.db.mongodb import MongoDatabaseManager
 from app.inventory.router import router as inventory_router
 from app.repositories import InMemoryRepositories
@@ -17,7 +18,7 @@ from app.shops.router import router as shops_router
 def create_app(
     settings: Settings | None = None,
     db_manager: MongoDatabaseManager | None = None,
-    repositories: InMemoryRepositories | None = None,
+    repositories: InMemoryRepositories | object | None = None,
 ) -> FastAPI:
     """Create and configure the StockBridge FastAPI application."""
     app_settings = settings or get_settings()
@@ -25,15 +26,29 @@ def create_app(
         uri=app_settings.mongodb_uri,
         db_name=app_settings.mongodb_db_name,
     )
-    repository_bundle = repositories or InMemoryRepositories()
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         fastapi_app.state.settings = app_settings
         fastapi_app.state.db_manager = database
-        fastapi_app.state.repositories = repository_bundle
-        await database.connect()
-        await database.ensure_indexes()
+        connection_status = await database.connect()
+        if repositories is not None:
+            fastapi_app.state.repositories = repositories
+            fastapi_app.state.persistence_mode = "test_in_memory"
+        elif app_settings.mongodb_uri and connection_status.status == "connected":
+            try:
+                fastapi_app.state.repositories = MongoRepositories(database)
+                fastapi_app.state.persistence_mode = "mongodb"
+                await database.ensure_indexes()
+            except RuntimeError:
+                fastapi_app.state.repositories = InMemoryRepositories()
+                fastapi_app.state.persistence_mode = "mongodb_stub_in_memory"
+        elif app_settings.mongodb_uri:
+            fastapi_app.state.repositories = InMemoryRepositories()
+            fastapi_app.state.persistence_mode = "in_memory_mongodb_unavailable"
+        else:
+            fastapi_app.state.repositories = InMemoryRepositories()
+            fastapi_app.state.persistence_mode = "in_memory"
         try:
             yield
         finally:
@@ -71,6 +86,7 @@ def create_app(
             version=current_settings.app_version,
             environment=current_settings.app_env,
             database=db_status,
+            persistence_mode=request.app.state.persistence_mode,
         )
 
     return fastapi_app

@@ -2,9 +2,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import UTC, datetime
+from inspect import isawaitable
 from threading import RLock
 from typing import Any
 from uuid import uuid4
+
+
+async def resolve(result: Any) -> Any:
+    return await result if isawaitable(result) else result
 
 
 def utc_now() -> datetime:

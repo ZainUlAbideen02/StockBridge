@@ -14,6 +14,7 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
+artifacts/
 *.egg-info/
 
 # Node / Next.js

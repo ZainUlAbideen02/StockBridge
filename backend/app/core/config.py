@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     jwt_secret: str | None = None
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
+    retail_data_path: str | None = None
+    retail_dataset_version: str = "uci-online-retail-ii"
 
     @property
     def cors_origins_list(self) -> list[str]:

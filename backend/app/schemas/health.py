@@ -21,3 +21,10 @@ class HealthResponse(BaseModel):
     version: str
     environment: str
     database: DependencyStatus
+    persistence_mode: Literal[
+        "mongodb",
+        "in_memory",
+        "in_memory_mongodb_unavailable",
+        "test_in_memory",
+        "mongodb_stub_in_memory",
+    ]
