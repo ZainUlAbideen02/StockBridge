@@ -33,7 +33,34 @@ StockBridge v1 is a semester project prototype:
 
 ---
 
-## 3. Planned StockBridge Modules
+## 3. Implemented Milestone 2 Modules
+
+- **Authentication**: Argon2 password hashing, OAuth2 password login, short-lived JWT access tokens, `get_current_user`, and `require_admin` dependencies.
+- **Users**: In-memory or Mongo-ready repository boundaries, public `user` and `admin` roles, active-user checks, and passwords that are never returned.
+- **Shops**: One shop profile per owner, `pending`/`approved`/`rejected`/`suspended` lifecycle, and administrator approval routes.
+- **Inventory**: Category-neutral validated listings with owner/admin management and filters for category, location, status, and price range.
+- **MongoDB**: `MongoDatabaseManager` remains optional. Startup does not fail when `MONGODB_URI` is unset. Tests use isolated in-memory repositories and never require a live MongoDB server.
+
+No payment, courier, or ML prediction behavior is implemented. Payment, delivery, inventory, public transaction, and shop data may be simulated.
+
+## 4. Shop Approval Lifecycle
+
+1. A registered user creates a shop profile.
+2. The shop starts in `pending`.
+3. An administrator approves, rejects, or suspends the shop.
+4. Only `approved` shops may create inventory listings or participate in offers later.
+5. Rejected or suspended shops cannot create listings until an administrator restores approved status.
+
+## 5. API Surface
+
+| Area | Implemented Routes |
+| --- | --- |
+| Authentication | `POST /auth/register`, `POST /auth/token`, `GET /auth/me` |
+| Shops | `POST /shops`, `GET /shops/me`, `PUT /shops/me` |
+| Admin Shops | `GET /admin/shops`, `GET /shops/admin`, `PATCH /admin/shops/{id}/{approve,reject,suspend}`, `PATCH /shops/admin/{id}/{approve,reject,suspend}` |
+| Inventory | `POST /inventory`, `GET /inventory`, `GET /inventory/{id}`, `PUT /inventory/{id}`, `DELETE /inventory/{id}` |
+
+## 6. Planned StockBridge Modules
 
 1. **Authentication & Role Management (`users`)**: Shop user and administrator roles with JWT/session-based access control.
 2. **Shop Onboarding & Admin Verification (`shops`)**: Shops register with business metadata and remain restricted until an admin approves them to list inventory or trade.
@@ -44,7 +71,7 @@ StockBridge v1 is a semester project prototype:
 
 ---
 
-## 4. Planned 5-Stage ML Pipeline
+## 7. Planned 5-Stage ML Pipeline
 
 AI sell-through prediction (within a selected time window) and AI buyer-shop matching are **not yet implemented** in Milestone 1. They will be built in five separate stages:
 
@@ -56,7 +83,7 @@ AI sell-through prediction (within a selected time window) and AI buyer-shop mat
 
 ---
 
-## 5. Expected Future API Areas
+## 8. Expected Future API Areas
 
 | Area | Prefix (Planned) | Responsibility |
 | --- | --- | --- |

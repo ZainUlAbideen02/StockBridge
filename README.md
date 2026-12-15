@@ -47,6 +47,8 @@
    ```
 
    Leave `MONGODB_URI=` empty to run without MongoDB, or set it to your local/Atlas connection string.
+   Set `JWT_SECRET` to a strong environment-only secret. `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`
+   defaults to 30 minutes.
 
 4. Start the FastAPI server:
 
@@ -65,6 +67,33 @@
    pytest -v
    ruff check .
    ```
+
+---
+
+## Milestone 2 API Summary
+
+- `POST /auth/register` registers a shop user with a validated username, email, and strong password.
+- `POST /auth/token` uses OAuth2 password form fields (`username`, `password`) and returns a short-lived JWT.
+- `GET /auth/me` returns the authenticated user.
+- `POST /shops`, `GET /shops/me`, and `PUT /shops/me` manage the current user's shop profile.
+- `GET /admin/shops` and `/shops/admin` list shops for administrators.
+- `PATCH /admin/shops/{id}/approve`, `/reject`, and `/suspend` (also available under `/shops/admin/{id}/...`) update the shop verification lifecycle.
+- `POST /inventory`, `GET /inventory`, `GET /inventory/{id}`, `PUT /inventory/{id}`, and `DELETE /inventory/{id}` provide authenticated inventory CRUD.
+
+Shop users start with the `user` role. Administrators use the `admin` role. Only approved shops may create listings; shop owners manage their own listings and administrators may manage every listing. Inventory supports category, location, listing status, and asking-price filters.
+
+Environment variables:
+
+```text
+MONGODB_URI=
+MONGODB_DB_NAME=stockbridge
+JWT_SECRET=<required for authentication>
+JWT_ALGORITHM=HS256
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+CORS_ORIGINS=http://localhost:3000
+```
+
+Shop, inventory, public marketplace, payment, and delivery records may be simulated. Milestone 2 does not add real payment processing or courier integrations.
 
 ---
 

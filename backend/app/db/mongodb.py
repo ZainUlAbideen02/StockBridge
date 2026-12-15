@@ -92,3 +92,17 @@ class MongoDatabaseManager:
         if self._client is not None:
             await self._client.close()
             self._client = None
+
+    async def ensure_indexes(self) -> None:
+        """Create useful indexes when MongoDB-backed repositories are enabled."""
+        if self._client is None:
+            return
+        database = self._client[self.db_name]
+        await database["users"].create_index("email", unique=True)
+        await database["users"].create_index("username", unique=True)
+        await database["shops"].create_index("owner_user_id", unique=True)
+        await database["shops"].create_index("verification_status")
+        await database["inventory"].create_index("shop_id")
+        await database["inventory"].create_index(
+            [("category", 1), ("location", 1), ("listing_status", 1)],
+        )

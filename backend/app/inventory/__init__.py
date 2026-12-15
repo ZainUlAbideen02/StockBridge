@@ -1,0 +1,1 @@
+"""Category-neutral inventory listings."""
